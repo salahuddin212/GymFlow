@@ -1,6 +1,6 @@
 # GymFlow
 
-Workout planner and progress tracker. A local, single-user Python app built
+Workout planner, logger and history. A local, single-user Python app built
 with Streamlit and a JSON data file.
 
 ## Setup
@@ -33,12 +33,12 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-The app opens in your browser at http://localhost:8501 on the Dashboard.
+The app opens in your browser at http://localhost:8501 on the Workout Planner.
 Stop it with `Ctrl+C` in the terminal.
 
 ### Your data
 
-- Saved routines, workouts and the weekly target live in `data/workouts.json`.
+- Saved routines and workouts live in `data/workouts.json`.
   The app creates it on the first save. It is ignored by Git, so your own
   data never leaves your machine.
 - With no file, the app starts empty.
@@ -77,9 +77,6 @@ Rerun your checks before pushing.
 ```
 app.py              Streamlit entry point and page navigation
 storage.py          Load, validate and save data/workouts.json
-analytics.py        Calculations (Student 3)
 views/              One script per page
 data/example.json   Fictional fixture
 ```
-
-<!-- The five pages, verification and contributions sections are added by the team. -->
