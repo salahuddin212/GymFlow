@@ -1,0 +1,35 @@
+{
+  "routines": [
+    {
+      "id": "r-demo",
+      "name": "Push Day",
+      "exercises": [
+        {"name": "Bench Press", "sets": 2, "reps": 8},
+        {"name": "Push-up", "sets": 1, "reps": 12}
+      ]
+    }
+  ],
+  "workouts": [
+    {
+      "id": "w-sun",
+      "date": "2026-11-22",
+      "routine_id": "r-demo",
+      "routine_name": "Push Day",
+      "exercises": [
+        {"name": "Bench Press", "sets": [{"reps": 8, "weight_kg": 55}, {"reps": 6, "weight_kg": 60}]},
+        {"name": "Push-up", "sets": [{"reps": 12, "weight_kg": 0}]}
+      ]
+    },
+    {
+      "id": "w-mon",
+      "date": "2026-11-23",
+      "routine_id": "r-demo",
+      "routine_name": "Push Day",
+      "exercises": [
+        {"name": "Bench Press", "sets": [{"reps": 8, "weight_kg": 60}, {"reps": 6, "weight_kg": 62.5}]},
+        {"name": "Push-up", "sets": [{"reps": 12, "weight_kg": 0}]}
+      ]
+    }
+  ],
+  "weekly_goal": 2
+}

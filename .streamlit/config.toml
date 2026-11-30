@@ -1,0 +1,17 @@
+# Dark green theme with a lime accent, matching the handbook mockups.
+[theme]
+base = "dark"
+primaryColor = "#D9F27B"
+backgroundColor = "#1E2925"
+secondaryBackgroundColor = "#2B3632"
+textColor = "#E8EEE6"
+
+[theme.sidebar]
+backgroundColor = "#19221F"
+secondaryBackgroundColor = "#26302C"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
