@@ -16,9 +16,11 @@ st.html(
 )
 
 pages = [
-    st.Page("views/routines.py", title="Workout Planner", default=True),           # Student 1
+    st.Page("views/dashboard.py", title="Dashboard", default=True),  # Student 3
+    st.Page("views/routines.py", title="Workout Planner"),           # Student 1
     st.Page("views/workouts.py", title="Workout Logger"),            # Student 2
     st.Page("views/history.py", title="Workout History"),            # Student 2
+    st.Page("views/records.py", title="Progress & Goals"),           # Student 3
 ]
 
 # The section label renders as the "GYMFLOW" heading above the page links.
