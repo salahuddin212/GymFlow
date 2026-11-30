@@ -51,6 +51,16 @@ def week_label(today: date) -> str:
     return f"{start:%b} {start.day}–{sunday:%b} {sunday.day}"
 
 
+def week_days(workouts: list, today: date) -> list[tuple[date, list]]:
+    """Seven (day, workouts on that day) pairs, Monday to Sunday of this week."""
+    monday, _ = week_bounds(today)
+    days = [monday + timedelta(days=offset) for offset in range(7)]
+    by_day = {day: [] for day in days}
+    for workout in week_workouts(workouts, today):
+        by_day[workout_date(workout)].append(workout)
+    return [(day, by_day[day]) for day in days]
+
+
 def goal_fraction(count: int, goal: int | None) -> float:
     """Share of the weekly goal reached, capped at 1.0 (a full bar)."""
     if not goal:
