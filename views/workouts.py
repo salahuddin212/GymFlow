@@ -12,7 +12,25 @@ from datetime import date
 
 import streamlit as st
 
-from storage import StorageError, load_data, name_key, normalize_name, update_data
+from storage import StorageError, load_data, update_data
+
+
+# --------------------------------------------------------------------------
+# Local helpers for the naming and date rules on page 05 of the handbook.
+# Defined here rather than imported, because the shared storage contract
+# guarantees only load_data, update_data, save_data and StorageError. The
+# RULES are shared; the implementation is three lines, so this view stays
+# independent of how storage happens to spell them internally.
+# --------------------------------------------------------------------------
+
+def normalize_name(name: object) -> str:
+    """Trim and collapse whitespace, keeping the display spelling."""
+    return " ".join(str(name).split())
+
+
+def name_key(name: object) -> str:
+    """Comparison key for an exercise or routine name."""
+    return normalize_name(name).casefold()
 
 # Session-state keys. Namespaced so they cannot collide with another view.
 ROUTINE_KEY = "logger_routine_id"
