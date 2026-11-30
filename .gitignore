@@ -1,0 +1,29 @@
+# Live data stays on each machine. Only the fictional fixture is tracked.
+data/*
+!data/example.json
+*.tmp
+*.bak
+*.backup
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets
+.streamlit/secrets.toml
+.env
+.env.*
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
