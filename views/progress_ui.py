@@ -13,8 +13,8 @@ import pandas as pd
 import streamlit as st
 
 # Colors come from the team theme (.streamlit/config.toml) with fallbacks.
-ACCENT = st.get_option("theme.primaryColor") or "#D4EC5E"
-CARD = st.get_option("theme.secondaryBackgroundColor") or "#1C231F"
+ACCENT = st.get_option("theme.primaryColor") or "#BBF246"
+CARD = st.get_option("theme.secondaryBackgroundColor") or "#1B1B1B"
 
 
 def _text_on(hex_color: str) -> str:
@@ -88,6 +88,32 @@ STYLE = f"""
 .gf-row-sub {{ font-size: 0.8rem; color: color-mix(in srgb, currentColor 50%, transparent); }}
 .gf-row .gf-num {{ font-size: 1.1rem; }}
 .gf-note {{ color: color-mix(in srgb, currentColor 65%, transparent); margin: 0.25rem 0 0; }}
+.gf-summary {{ display: flex; align-items: center; gap: 1.5rem; margin-top: 0.75rem; }}
+.gf-ring {{ position: relative; width: 132px; height: 132px; flex: none; }}
+.gf-ring svg {{ width: 132px; height: 132px; transform: rotate(-90deg); }}
+.gf-ring-text {{
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; line-height: 1.1;
+}}
+.gf-ring-text .gf-num {{ font-size: 1.9rem; }}
+.gf-facts {{ flex: 1; min-width: 0; }}
+.gf-fact {{
+  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}}
+.gf-fact:last-child {{ border-bottom: none; }}
+.gf-fact .gf-num {{ font-size: 1.35rem; }}
+[class*="st-key-gf-card"] [data-testid="stColumn"]:has([data-testid="stPageLink"]) [data-testid="stVerticalBlock"] {{
+  align-items: flex-end;
+}}
+[class*="st-key-gf-card"] [data-testid="stHorizontalBlock"]:has([data-testid="stPageLink"]) {{
+  flex-wrap: nowrap; align-items: center;
+}}
+[class*="st-key-gf-card"] [data-testid="stHorizontalBlock"]:has([data-testid="stPageLink"]) > div {{
+  min-width: 0;
+}}
+[class*="st-key-gf-card"] [data-testid="stPageLink"] p {{ color: {ACCENT}; font-size: 0.85rem; }}
 
 /* Tablets and small laptops */
 @media (max-width: 900px) {{
@@ -109,6 +135,9 @@ STYLE = f"""
   .gf-split {{ flex-wrap: wrap; }}
   .gf-row {{ grid-template-columns: 3.2rem minmax(0, 1fr) auto; gap: 0.5rem; }}
   .gf-row .gf-unit {{ display: block; margin-left: 0; text-align: right; }}
+  .gf-summary {{ gap: 1rem; }}
+  .gf-ring, .gf-ring svg {{ width: 108px; height: 108px; }}
+  .gf-ring-text .gf-num {{ font-size: 1.5rem; }}
 }}
 </style>
 """
@@ -137,6 +166,27 @@ def short_date(day: date) -> str:
 def goal_bar(fraction: float) -> str:
     """HTML for a thin progress bar; fraction is already capped at 1.0."""
     return f'<div class="gf-bar"><div style="width:{fraction * 100:.0f}%"></div></div>'
+
+
+def goal_ring(fraction: float, center: str, caption: str) -> str:
+    """HTML for a circular goal gauge; fraction is already capped at 1.0."""
+    circumference = 2 * math.pi * 52
+    filled = circumference * fraction
+    # A zero-length arc with round ends would still draw a dot, so skip it.
+    arc = (
+        f'<circle cx="60" cy="60" r="52" fill="none" stroke="{ACCENT}" stroke-width="10" '
+        f'stroke-linecap="round" stroke-dasharray="{filled:.1f} {circumference:.1f}"/>'
+        if fraction > 0
+        else ""
+    )
+    return (
+        '<div class="gf-ring"><svg viewBox="0 0 120 120" aria-hidden="true">'
+        '<circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" '
+        f'stroke-opacity="0.12" stroke-width="10"/>{arc}'
+        "</svg>"
+        f'<div class="gf-ring-text"><span class="gf-num">{center}</span>'
+        f'<span class="gf-label">{caption}</span></div></div>'
+    )
 
 
 def strength_chart(points: list, record_kg: float | None = None) -> alt.LayerChart:
@@ -174,7 +224,10 @@ def strength_chart(points: list, record_kg: float | None = None) -> alt.LayerCha
         ],
     )
     layers = [
-        base.mark_line(color=ACCENT, strokeWidth=2.5),
+        base.mark_area(color=ACCENT, opacity=0.07, interpolate="monotone").encode(
+            y2=alt.datum(low)
+        ),
+        base.mark_line(color=ACCENT, strokeWidth=2.5, interpolate="monotone"),
         base.mark_point(color=ACCENT, filled=True, size=90, opacity=1),
     ]
     if record_kg is not None:

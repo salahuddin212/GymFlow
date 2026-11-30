@@ -4,6 +4,7 @@ from datetime import date
 from html import escape
 
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
 import analytics
 from storage import StorageError, load_data
@@ -24,16 +25,16 @@ goal = data["weekly_goal"]
 this_week = analytics.week_workouts(workouts, today)
 week_volume = sum(analytics.session_volume(w) for w in this_week)
 
-# 1. This week: the three numbers, the goal bar and one tile per day
-goal_value = (
-    f'{len(this_week)}<span class="gf-unit">/ {goal}</span>'
-    if goal
-    else f'{len(this_week)}<span class="gf-unit">/ –</span>'
-)
+# 1. This week: goal ring, the handbook numbers and one tile per day
+count = len(this_week)
 if goal:
-    goal_line = ui.goal_bar(analytics.goal_fraction(len(this_week), goal))
+    ring = ui.goal_ring(
+        analytics.goal_fraction(count, goal), f"{count}/{goal}", "weekly goal"
+    )
+    goal_fact = f'{round(count / goal * 100)}<span class="gf-unit">%</span>'
 else:
-    goal_line = '<p class="gf-note">No weekly target yet. Set one in Progress &amp; Goals.</p>'
+    ring = ui.goal_ring(0, str(count), "no target yet")
+    goal_fact = '<span class="gf-unit" style="margin:0">Set one in Progress &amp; Goals</span>'
 
 tiles = ""
 for day, sessions in analytics.week_days(workouts, today):
@@ -51,15 +52,17 @@ for day, sessions in analytics.week_days(workouts, today):
 
 with st.container(key="gf-card-week"):
     ui.html(
-        '<div class="gf-split"><span class="gf-label">This week</span>'
+        '<div class="gf-split"><span class="gf-heading">This week</span>'
         f'<span class="gf-label">{analytics.week_label(today)}</span></div>'
-        '<div class="gf-stats">'
-        f'<div><div class="gf-label">Total workouts</div><div class="gf-num">{len(workouts)}</div></div>'
-        f'<div><div class="gf-label">Weekly goal</div><div class="gf-num">{goal_value}</div></div>'
-        '<div><div class="gf-label">This week’s volume</div><div class="gf-num">'
-        f'{analytics.format_number(week_volume)}<span class="gf-unit">kg·reps</span></div></div>'
-        "</div>"
-        f"{goal_line}"
+        f'<div class="gf-summary">{ring}<div class="gf-facts">'
+        '<div class="gf-fact"><span class="gf-label">Total workouts</span>'
+        f'<span class="gf-num">{len(workouts)}</span></div>'
+        '<div class="gf-fact"><span class="gf-label">This week’s volume</span>'
+        f'<span class="gf-num">{analytics.format_number(week_volume)}'
+        '<span class="gf-unit">kg·reps</span></span></div>'
+        '<div class="gf-fact"><span class="gf-label">Weekly goal</span>'
+        f'<span class="gf-num">{goal_fact}</span></div>'
+        "</div></div>"
         f'<div class="gf-days">{tiles}</div>'
     )
 
@@ -129,4 +132,11 @@ for workout in analytics.newest_first(workouts)[:5]:
     )
 
 with st.container(key="gf-card-recent"):
-    ui.html(f'<div class="gf-heading" style="margin-bottom:0.4rem">Recent workouts</div>{rows}')
+    title_col, link_col = st.columns([3, 1], vertical_alignment="center")
+    title_col.markdown('<div class="gf-heading">Recent workouts</div>', unsafe_allow_html=True)
+    with link_col:
+        try:
+            st.page_link("views/history.py", label="View all")
+        except StreamlitAPIException:
+            pass  # History is not registered (e.g. a page opened on its own in a test)
+    ui.html(rows)
