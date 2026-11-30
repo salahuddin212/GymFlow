@@ -33,7 +33,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-The app opens in your browser at http://localhost:8501 on the Workout Planner.
+The app opens in your browser at http://localhost:8501 on the Dashboard.
 Stop it with `Ctrl+C` in the terminal.
 
 ### Your data
@@ -77,6 +77,28 @@ Rerun your checks before pushing.
 ```
 app.py              Streamlit entry point and page navigation
 storage.py          Load, validate and save data/workouts.json
+analytics.py        Calculations for History, Dashboard and Progress & Goals
 views/              One script per page
 data/example.json   Fictional fixture
 ```
+
+## Contributions
+
+### Student 3 · Hicham ([@KatanakiWorks](https://github.com/KatanakiWorks)): Dashboard, Analytics & Goals
+
+- `analytics.py`: pure calculations for History, Dashboard and Progress & Goals:
+  `session_volume`, `week_workouts`, `personal_records`, `strength_by_day`, plus helpers
+  for the week label, goal completion and exercise names. No Streamlit, no file access.
+- `views/dashboard.py`: weekly goal progress, this week's sessions, volume and active days,
+  a Monday to Sunday overview, the strength chart for the first weighted exercise with its
+  personal record, and recent workouts.
+- `views/records.py`: weekly target saved through `update_data`, a completion bar capped at
+  100% that still shows the true count, and an exercise picker with its personal record and
+  best-set-per-day chart.
+- `views/progress_ui.py`: shared card styling and strength chart for the two pages above.
+- Checks: verified with the fixture and Monday 23 November 2026 as the reference date
+  (2 workouts, 1/2, 855 kg·reps, 62.5 kg record; after logging Nov 24: 3, 2/2,
+  1,180 kg·reps, 65 kg), plus an empty log, an unset goal, bodyweight-only exercises and a
+  corrupt data file.
+- AI assistance: built with Claude (Claude Code) as a coding agent. I directed the work,
+  reviewed and tested every change, and can explain each function.
