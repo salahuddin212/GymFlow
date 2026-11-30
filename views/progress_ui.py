@@ -1,8 +1,9 @@
 """Shared look for Student 3's pages (Dashboard and Progress & Goals).
 
-Holds the card styling, the strength chart and two small text helpers, so
-both pages look the same without copying code. Calculations stay in
-analytics.py; this module only decides how things are drawn.
+Holds the card styling, the goal visuals, the strength chart and small
+text helpers, so both pages look the same without copying code.
+Calculations stay in analytics.py; this module only decides how things
+are drawn.
 """
 
 import math
@@ -11,10 +12,11 @@ from datetime import date
 import altair as alt
 import pandas as pd
 import streamlit as st
+from streamlit.errors import StreamlitAPIException
 
 # Colors come from the team theme (.streamlit/config.toml) with fallbacks.
-ACCENT = st.get_option("theme.primaryColor") or "#BBF246"
-CARD = st.get_option("theme.secondaryBackgroundColor") or "#1B1B1B"
+ACCENT = st.get_option("theme.primaryColor") or "#D7F75B"
+CARD = st.get_option("theme.secondaryBackgroundColor") or "#2B2D31"
 
 
 def _text_on(hex_color: str) -> str:
@@ -24,123 +26,121 @@ def _text_on(hex_color: str) -> str:
         return "#111111"
     red, green, blue = (int(value[i : i + 2], 16) for i in (0, 2, 4))
     brightness = 0.299 * red + 0.587 * green + 0.114 * blue
-    return "#16200A" if brightness > 150 else "#FFFFFF"
+    return "#1A1C10" if brightness > 150 else "#FFFFFF"
 
 
 ON_ACCENT = _text_on(ACCENT)
+TEXT = st.get_option("theme.textColor") or "#F4F4F5"
+MUTED = f"color-mix(in srgb, {TEXT} 55%, transparent)"
+TRACK = "color-mix(in srgb, currentColor 12%, transparent)"
+TILE = "color-mix(in srgb, black 22%, transparent)"
 
 # Cards are st.container(key="gf-card-..."); Streamlit gives each keyed
 # container the CSS class "st-key-<key>", which these rules target.
-# Muted text and lines mix the theme text color (currentColor) with
-# transparency, so they follow whatever theme is set.
 STYLE = f"""
 <style>
 [class*="st-key-gf-card"] {{
   background: {CARD};
-  border-radius: 14px;
-  padding: 1.1rem 1.25rem 1.25rem;
+  border-radius: 24px;
+  padding: 1.25rem 1.4rem 1.4rem;
+  gap: 0.75rem;
 }}
-.gf-title {{
-  font-size: 2.1rem; font-weight: 700; font-style: italic;
-  letter-spacing: -0.02em; line-height: 1.2; margin: 0 0 0.75rem;
-}}
-[class*="st-key-gf-card"] button[kind^="primary"],
-[class*="st-key-gf-card"] button[kind^="primary"] p {{ color: {ON_ACCENT}; font-weight: 600; }}
-.gf-heading {{ font-size: 1.25rem; font-weight: 700; font-style: italic; letter-spacing: -0.01em; }}
-.gf-label {{ font-size: 0.85rem; color: color-mix(in srgb, currentColor 60%, transparent); }}
-.gf-split {{ display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }}
-.gf-stats {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 0.6rem; }}
-.gf-num {{
-  font-size: 2rem; font-weight: 700; font-style: italic; line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-}}
-.gf-unit {{
-  font-size: 0.85rem; font-weight: 400; font-style: normal; margin-left: 0.2rem;
-  color: color-mix(in srgb, currentColor 60%, transparent);
-}}
+.gf-title {{ font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }}
+.gf-sub {{ color: {MUTED}; margin: 0.1rem 0 0.9rem; }}
+.gf-heading {{ font-size: 1.15rem; font-weight: 600; }}
+.gf-label {{ font-size: 0.85rem; color: {MUTED}; }}
+.gf-note {{ color: {MUTED}; margin: 0; }}
+.gf-foot {{ border-top: 1px solid {TRACK}; padding-top: 0.75rem; margin-top: 0.85rem; }}
 .gf-accent {{ color: {ACCENT}; }}
-.gf-bar {{
-  height: 6px; border-radius: 3px; margin-top: 0.9rem;
-  background: color-mix(in srgb, currentColor 14%, transparent);
+.gf-split {{ display: flex; justify-content: space-between; align-items: center; gap: 1rem; }}
+.gf-big {{ font-size: 1.65rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }}
+.gf-of {{ font-size: 0.9rem; font-weight: 400; color: {MUTED}; margin-left: 0.15rem; }}
+
+/* Thick rounded progress bar with its percentage above the right end */
+.gf-capsule {{ width: 46%; min-width: 9rem; }}
+.gf-capsule .gf-label {{ display: block; text-align: right; margin-bottom: 0.3rem; }}
+.gf-capsule-track {{ height: 14px; border-radius: 7px; background: {TRACK}; overflow: hidden; }}
+.gf-capsule-fill {{ height: 14px; border-radius: 7px; background: {ACCENT}; }}
+
+/* Stats on the left, three rings inside each other on the right */
+.gf-activity {{ display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: center; }}
+.gf-stat {{ margin-bottom: 0.55rem; }}
+.gf-stat:last-child {{ margin-bottom: 0; }}
+.gf-stat .gf-label {{ display: flex; align-items: center; gap: 0.4rem; }}
+.gf-dot {{ width: 8px; height: 8px; border-radius: 50%; background: {ACCENT}; flex: none; }}
+.gf-stat .gf-big {{ color: {ACCENT}; font-size: 1.45rem; }}
+.gf-rings {{ width: 150px; height: 150px; }}
+
+/* Tall rounded day shapes, Monday to Sunday */
+.gf-days {{
+  display: grid; grid-template-columns: repeat(7, minmax(0, 58px)); justify-content: space-between;
+  gap: 0.3rem; margin-top: 0.75rem;
 }}
-.gf-bar > div {{ height: 6px; border-radius: 3px; background: {ACCENT}; }}
-.gf-days {{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.4rem; margin-top: 1rem; }}
 .gf-day {{
-  border-radius: 10px; padding: 0.45rem 0.2rem; text-align: center; line-height: 1.35;
-  background: color-mix(in srgb, currentColor 7%, transparent);
-  border: 1px solid transparent;
+  border-radius: 999px; padding: 1.15rem 0 1.05rem; text-align: center; line-height: 1.3;
+  background: {TILE}; border: 1.5px solid transparent;
 }}
-.gf-day small {{ display: block; font-size: 0.72rem; color: color-mix(in srgb, currentColor 60%, transparent); }}
-.gf-day b {{ display: block; font-size: 1.05rem; font-style: italic; }}
-.gf-day em {{
-  display: block; font-style: normal; font-size: 0.72rem;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: color-mix(in srgb, currentColor 40%, transparent);
-}}
-.gf-day.gf-today {{ border-color: color-mix(in srgb, currentColor 35%, transparent); }}
+.gf-day small {{ display: block; font-size: 0.72rem; color: {MUTED}; }}
+.gf-day b {{ display: block; font-size: 1.05rem; }}
+.gf-day.gf-today {{ border-color: color-mix(in srgb, currentColor 40%, transparent); }}
 .gf-day.gf-on {{ background: {ACCENT}; color: {ON_ACCENT}; }}
-.gf-day.gf-on small, .gf-day.gf-on em {{ color: {ON_ACCENT}; }}
-.gf-row {{
-  display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; gap: 0.75rem;
-  align-items: center; padding: 0.65rem 0;
-  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+.gf-day.gf-on small {{ color: {ON_ACCENT}; }}
+
+/* Workout rows: darker rounded tile, lime icon square, value, date */
+.gf-item {{
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 0.85rem; align-items: center;
+  background: {TILE}; border-radius: 18px; padding: 0.7rem 0.9rem 0.7rem 0.7rem; margin-top: 0.5rem;
 }}
-.gf-row-sub {{ font-size: 0.8rem; color: color-mix(in srgb, currentColor 50%, transparent); }}
-.gf-row .gf-num {{ font-size: 1.1rem; }}
-.gf-note {{ color: color-mix(in srgb, currentColor 65%, transparent); margin: 0.25rem 0 0; }}
-.gf-summary {{ display: flex; align-items: center; gap: 1.5rem; margin-top: 0.75rem; }}
-.gf-ring {{ position: relative; width: 132px; height: 132px; flex: none; }}
-.gf-ring svg {{ width: 132px; height: 132px; transform: rotate(-90deg); }}
-.gf-ring-text {{
-  position: absolute; inset: 0; display: flex; flex-direction: column;
-  align-items: center; justify-content: center; text-align: center; line-height: 1.1;
+.gf-icon {{
+  width: 44px; height: 44px; border-radius: 13px; background: {ACCENT}; color: {ON_ACCENT};
+  display: flex; align-items: center; justify-content: center;
 }}
-.gf-ring-text .gf-num {{ font-size: 1.9rem; }}
-.gf-facts {{ flex: 1; min-width: 0; }}
-.gf-fact {{
-  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
-  padding: 0.55rem 0;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent);
-}}
-.gf-fact:last-child {{ border-bottom: none; }}
-.gf-fact .gf-num {{ font-size: 1.35rem; }}
-[class*="st-key-gf-card"] [data-testid="stColumn"]:has([data-testid="stPageLink"]) [data-testid="stVerticalBlock"] {{
-  align-items: flex-end;
-}}
+.gf-icon svg {{ width: 22px; height: 22px; }}
+.gf-item .gf-big {{ font-size: 1.2rem; }}
+.gf-item-sub {{ font-size: 0.8rem; color: {MUTED}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+.gf-when {{ font-size: 0.85rem; color: {MUTED}; white-space: nowrap; }}
+
+/* "See all" links in card headers */
 [class*="st-key-gf-card"] [data-testid="stHorizontalBlock"]:has([data-testid="stPageLink"]) {{
   flex-wrap: nowrap; align-items: center;
 }}
-[class*="st-key-gf-card"] [data-testid="stHorizontalBlock"]:has([data-testid="stPageLink"]) > div {{
-  min-width: 0;
+[class*="st-key-gf-card"] [data-testid="stHorizontalBlock"]:has([data-testid="stPageLink"]) > div {{ min-width: 0; }}
+[class*="st-key-gf-card"] [data-testid="stColumn"]:has([data-testid="stPageLink"]) [data-testid="stVerticalBlock"] {{
+  align-items: flex-end;
 }}
-[class*="st-key-gf-card"] [data-testid="stPageLink"] p {{ color: {ACCENT}; font-size: 0.85rem; }}
+[class*="st-key-gf-card"] [data-testid="stPageLink"] a {{ padding: 0; }}
+[class*="st-key-gf-card"] [data-testid="stPageLink"] p {{ color: {ACCENT}; font-size: 0.85rem; font-weight: 600; }}
+[class*="st-key-gf-card"] button[kind^="primary"],
+[class*="st-key-gf-card"] button[kind^="primary"] p {{ color: {ON_ACCENT}; font-weight: 600; }}
 
 /* Tablets and small laptops */
 @media (max-width: 900px) {{
-  .gf-num {{ font-size: 1.7rem; }}
-  .gf-day em {{ display: none; }}
+  .gf-rings {{ width: 128px; height: 128px; }}
 }}
 /* Phones */
 @media (max-width: 640px) {{
-  [class*="st-key-gf-card"] {{ padding: 0.9rem 0.9rem 1rem; border-radius: 12px; }}
-  .gf-title {{ font-size: 1.7rem; }}
-  .gf-heading {{ font-size: 1.1rem; }}
-  .gf-stats {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 1rem; }}
-  .gf-stats > div:first-child {{ grid-column: 1 / -1; }}
-  .gf-num {{ font-size: 1.6rem; }}
+  [class*="st-key-gf-card"] {{ border-radius: 20px; padding: 1rem 1rem 1.1rem; }}
+  .gf-title {{ font-size: 1.65rem; }}
+  .gf-big {{ font-size: 1.4rem; }}
+  .gf-stat .gf-big {{ font-size: 1.2rem; }}
+  .gf-rings {{ width: 104px; height: 104px; }}
   .gf-days {{ gap: 0.25rem; }}
-  .gf-day {{ border-radius: 8px; padding: 0.35rem 0; }}
+  .gf-day {{ padding: 0.8rem 0 0.75rem; }}
   .gf-day small {{ font-size: 0.65rem; }}
   .gf-day b {{ font-size: 0.95rem; }}
-  .gf-split {{ flex-wrap: wrap; }}
-  .gf-row {{ grid-template-columns: 3.2rem minmax(0, 1fr) auto; gap: 0.5rem; }}
-  .gf-row .gf-unit {{ display: block; margin-left: 0; text-align: right; }}
-  .gf-summary {{ gap: 1rem; }}
-  .gf-ring, .gf-ring svg {{ width: 108px; height: 108px; }}
-  .gf-ring-text .gf-num {{ font-size: 1.5rem; }}
+  .gf-split.gf-wrap {{ flex-wrap: wrap; }}
+  .gf-split.gf-wrap .gf-capsule {{ width: 100%; }}
+  .gf-item {{ grid-template-columns: 38px minmax(0, 1fr) auto; gap: 0.6rem; }}
+  .gf-icon {{ width: 38px; height: 38px; border-radius: 11px; }}
 }}
 </style>
 """
+
+DUMBBELL = (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+    'stroke-linecap="round" aria-hidden="true">'
+    '<path d="M6 7v10M3.5 9.5v5M18 7v10M20.5 9.5v5M6 12h12"/></svg>'
+)
 
 
 def inject_style() -> None:
@@ -148,14 +148,26 @@ def inject_style() -> None:
     st.markdown(STYLE, unsafe_allow_html=True)
 
 
-def page_title(text: str) -> None:
-    """Bold italic page title, as in the GymFlow mockups."""
-    st.markdown(f'<div class="gf-title">{text}</div>', unsafe_allow_html=True)
-
-
 def html(markup: str) -> None:
     """Render a piece of the page's own HTML."""
     st.markdown(markup, unsafe_allow_html=True)
+
+
+def page_header(title: str, subtitle: str) -> None:
+    """Large page title with a short line under it."""
+    html(f'<div class="gf-title">{title}</div><p class="gf-sub">{subtitle}</p>')
+
+
+def card_header(title: str, link_page: str | None = None, link_label: str = "See all") -> None:
+    """Card title on the left and an optional lime link to another page."""
+    title_col, link_col = st.columns([3, 1], vertical_alignment="center")
+    title_col.markdown(f'<div class="gf-heading">{title}</div>', unsafe_allow_html=True)
+    if link_page:
+        with link_col:
+            try:
+                st.page_link(link_page, label=link_label)
+            except StreamlitAPIException:
+                pass  # That page is not registered, e.g. a page opened alone in a test
 
 
 def short_date(day: date) -> str:
@@ -163,30 +175,43 @@ def short_date(day: date) -> str:
     return f"{day:%b} {day.day}"
 
 
-def goal_bar(fraction: float) -> str:
-    """HTML for a thin progress bar; fraction is already capped at 1.0."""
-    return f'<div class="gf-bar"><div style="width:{fraction * 100:.0f}%"></div></div>'
-
-
-def goal_ring(fraction: float, center: str, caption: str) -> str:
-    """HTML for a circular goal gauge; fraction is already capped at 1.0."""
-    circumference = 2 * math.pi * 52
-    filled = circumference * fraction
-    # A zero-length arc with round ends would still draw a dot, so skip it.
-    arc = (
-        f'<circle cx="60" cy="60" r="52" fill="none" stroke="{ACCENT}" stroke-width="10" '
-        f'stroke-linecap="round" stroke-dasharray="{filled:.1f} {circumference:.1f}"/>'
-        if fraction > 0
-        else ""
-    )
+def capsule(fraction: float) -> str:
+    """Thick rounded progress bar; fraction is already capped at 1.0."""
+    percent = round(fraction * 100)
     return (
-        '<div class="gf-ring"><svg viewBox="0 0 120 120" aria-hidden="true">'
-        '<circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" '
-        f'stroke-opacity="0.12" stroke-width="10"/>{arc}'
-        "</svg>"
-        f'<div class="gf-ring-text"><span class="gf-num">{center}</span>'
-        f'<span class="gf-label">{caption}</span></div></div>'
+        f'<div class="gf-capsule"><span class="gf-label">{percent}%</span>'
+        f'<div class="gf-capsule-track"><div class="gf-capsule-fill" style="width:{percent}%"></div></div></div>'
     )
+
+
+def rings(fractions: list[float]) -> str:
+    """Rings inside each other, outermost first; each fraction capped at 1.0.
+
+    Each ring gets a slightly dimmer lime so it can be matched to the
+    stat with the same dot color next to it.
+    """
+    parts = []
+    for index, fraction in enumerate(fractions):
+        radius = 52 - index * 15
+        length = 2 * math.pi * radius
+        opacity = ring_opacity(index)
+        parts.append(
+            f'<circle cx="60" cy="60" r="{radius}" fill="none" stroke="currentColor" '
+            'stroke-opacity="0.1" stroke-width="10"/>'
+        )
+        if fraction > 0:  # a zero-length arc with round ends would still draw a dot
+            parts.append(
+                f'<circle cx="60" cy="60" r="{radius}" fill="none" stroke="{ACCENT}" '
+                f'stroke-opacity="{opacity}" stroke-width="10" stroke-linecap="round" '
+                f'stroke-dasharray="{length * fraction:.1f} {length:.1f}" '
+                'transform="rotate(-90 60 60)"/>'
+            )
+    return f'<svg class="gf-rings" viewBox="0 0 120 120" aria-hidden="true">{"".join(parts)}</svg>'
+
+
+def ring_opacity(index: int) -> float:
+    """Outer ring full lime, inner rings a little dimmer."""
+    return [1.0, 0.7, 0.45][index]
 
 
 def strength_chart(points: list, record_kg: float | None = None) -> alt.LayerChart:
@@ -209,7 +234,7 @@ def strength_chart(points: list, record_kg: float | None = None) -> alt.LayerCha
             title=None,
             axis=alt.Axis(
                 format="%b %d", values=list(frame["date"]), grid=False, ticks=False,
-                labelPadding=8,
+                domain=False, labelPadding=8,
             ),
         ),
         y=alt.Y(
@@ -224,19 +249,16 @@ def strength_chart(points: list, record_kg: float | None = None) -> alt.LayerCha
         ],
     )
     layers = [
-        base.mark_area(color=ACCENT, opacity=0.07, interpolate="monotone").encode(
-            y2=alt.datum(low)
-        ),
-        base.mark_line(color=ACCENT, strokeWidth=2.5, interpolate="monotone"),
-        base.mark_point(color=ACCENT, filled=True, size=90, opacity=1),
+        base.mark_line(color=ACCENT, strokeWidth=3, interpolate="monotone"),
+        base.mark_point(color=ACCENT, filled=True, size=110, opacity=1),
     ]
     if record_kg is not None:
         rule = alt.Chart(pd.DataFrame({"weight_kg": [record_kg]}))
         layers.append(
-            rule.mark_rule(color=ACCENT, strokeDash=[4, 4], opacity=0.75).encode(y="weight_kg:Q")
+            rule.mark_rule(color=ACCENT, strokeDash=[4, 4], opacity=0.7).encode(y="weight_kg:Q")
         )
     return (
         alt.layer(*layers)
-        .properties(height=220, background="transparent")
+        .properties(height=210, background="transparent")
         .configure_view(stroke=None)
     )
