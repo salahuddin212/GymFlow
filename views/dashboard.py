@@ -6,8 +6,8 @@ from html import escape
 import streamlit as st
 
 import analytics
-from storage import StorageError, load_data
-from views import progress_ui as ui
+from storage import StorageError, load_data, name_key
+import ui
 
 ui.inject_style()
 
@@ -28,7 +28,7 @@ last_volume = sum(analytics.session_volume(w) for w in last_week)
 week = analytics.week_days(workouts, today)
 active_days = sum(1 for _, sessions in week if sessions)
 
-ui.page_header("Dashboard", f"{today:%A}, {today:%B} {today.day} · let’s train")
+ui.page_header("Dashboard", f"{today:%A}, {today:%B} {today.day} · your training at a glance")
 
 # 1. Weekly goal: sessions against the target, as a thick progress bar
 with st.container(key="gf-card-goal"):
@@ -92,11 +92,16 @@ with st.container(key="gf-card-week"):
 
 if not workouts:
     with st.container(key="gf-card-empty"):
-        ui.html(
-            '<div class="gf-heading">No workouts yet</div>'
-            '<p class="gf-note">Log your first session in the Workout Logger. '
-            "Your chart and records will appear here.</p>"
+        ui.html('<div class="gf-heading">New here? Three steps to get started</div>')
+        st.markdown(
+            "1. **Workout Planner**: create a routine, for example *Push Day* with "
+            "Bench Press, 3 sets of 8.\n"
+            "2. **Workout Logger**: after training, record the reps and weight you "
+            "actually did.\n"
+            "3. **Dashboard** and **Progress & Goals**: see your week, your "
+            "heaviest lifts and your trend."
         )
+        st.page_link("views/routines.py", label="Start with the Workout Planner →")
     st.stop()
 
 # 3. Strength chart: first exercise alphabetically that has weighted sets
@@ -128,7 +133,7 @@ def records_set_in(workout: dict) -> list:
         if record["date"] != day:
             continue
         for exercise in workout["exercises"]:
-            if analytics.normalize_name(exercise["name"]) == key and any(
+            if name_key(exercise["name"]) == key and any(
                 s["weight_kg"] == record["weight_kg"] for s in exercise["sets"]
             ):
                 found.append(record)

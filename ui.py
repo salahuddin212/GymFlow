@@ -1,9 +1,7 @@
-"""Shared look for Student 3's pages (Dashboard and Progress & Goals).
+"""Shared look for every page: headers, cards, progress visuals and the chart.
 
-Holds the card styling, the goal visuals, the strength chart and small
-text helpers, so both pages look the same without copying code.
-Calculations stay in analytics.py; this module only decides how things
-are drawn.
+Calculations stay in analytics.py; this module only decides how things are
+drawn. Cards are `st.container(key="gf-card-...")`, styled by the CSS below.
 """
 
 import math
@@ -14,29 +12,16 @@ import pandas as pd
 import streamlit as st
 from streamlit.errors import StreamlitAPIException
 
-# Colors come from the team theme (.streamlit/config.toml) with fallbacks.
-ACCENT = st.get_option("theme.primaryColor") or "#D7F75B"
-CARD = st.get_option("theme.secondaryBackgroundColor") or "#2B2D31"
-
-
-def _text_on(hex_color: str) -> str:
-    """Dark or light text, whichever reads better on the given color."""
-    value = hex_color.lstrip("#")
-    if len(value) != 6:
-        return "#111111"
-    red, green, blue = (int(value[i : i + 2], 16) for i in (0, 2, 4))
-    brightness = 0.299 * red + 0.587 * green + 0.114 * blue
-    return "#1A1C10" if brightness > 150 else "#FFFFFF"
-
-
-ON_ACCENT = _text_on(ACCENT)
-TEXT = st.get_option("theme.textColor") or "#F4F4F5"
+# Colors come from the theme in .streamlit/config.toml.
+ACCENT = st.get_option("theme.primaryColor")
+CARD = st.get_option("theme.secondaryBackgroundColor")
+TEXT = st.get_option("theme.textColor")
+ON_ACCENT = "#1E2925"  # dark text on the lime accent
 MUTED = f"color-mix(in srgb, {TEXT} 55%, transparent)"
 TRACK = "color-mix(in srgb, currentColor 12%, transparent)"
 TILE = "color-mix(in srgb, black 22%, transparent)"
 
-# Cards are st.container(key="gf-card-..."); Streamlit gives each keyed
-# container the CSS class "st-key-<key>", which these rules target.
+# Streamlit gives each keyed container the CSS class "st-key-<key>".
 STYLE = f"""
 <style>
 [class*="st-key-gf-card"] {{
@@ -45,8 +30,6 @@ STYLE = f"""
   padding: 1.25rem 1.4rem 1.4rem;
   gap: 0.75rem;
 }}
-.gf-title {{ font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }}
-.gf-sub {{ color: {MUTED}; margin: 0.1rem 0 0.9rem; }}
 .gf-heading {{ font-size: 1.15rem; font-weight: 600; }}
 .gf-label {{ font-size: 0.85rem; color: {MUTED}; }}
 .gf-note {{ color: {MUTED}; margin: 0; }}
@@ -110,8 +93,6 @@ STYLE = f"""
 }}
 [class*="st-key-gf-card"] [data-testid="stPageLink"] a {{ padding: 0; }}
 [class*="st-key-gf-card"] [data-testid="stPageLink"] p {{ color: {ACCENT}; font-size: 0.85rem; font-weight: 600; }}
-[class*="st-key-gf-card"] button[kind^="primary"],
-[class*="st-key-gf-card"] button[kind^="primary"] p {{ color: {ON_ACCENT}; font-weight: 600; }}
 
 /* Tablets and small laptops */
 @media (max-width: 900px) {{
@@ -120,7 +101,6 @@ STYLE = f"""
 /* Phones */
 @media (max-width: 640px) {{
   [class*="st-key-gf-card"] {{ border-radius: 20px; padding: 1rem 1rem 1.1rem; }}
-  .gf-title {{ font-size: 1.65rem; }}
   .gf-big {{ font-size: 1.4rem; }}
   .gf-stat .gf-big {{ font-size: 1.2rem; }}
   .gf-rings {{ width: 104px; height: 104px; }}
@@ -144,7 +124,7 @@ DUMBBELL = (
 
 
 def inject_style() -> None:
-    """Add the shared CSS to the current page."""
+    """Add the card CSS to the current page."""
     st.markdown(STYLE, unsafe_allow_html=True)
 
 
@@ -154,8 +134,9 @@ def html(markup: str) -> None:
 
 
 def page_header(title: str, subtitle: str) -> None:
-    """Large page title with a short line under it."""
-    html(f'<div class="gf-title">{title}</div><p class="gf-sub">{subtitle}</p>')
+    """Page title with one line saying what the page is for."""
+    st.title(title)
+    st.caption(subtitle)
 
 
 def card_header(title: str, link_page: str | None = None, link_label: str = "See all") -> None:

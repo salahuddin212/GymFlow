@@ -7,10 +7,13 @@ import streamlit as st
 
 import analytics
 from storage import StorageError, load_data, update_data
-from views import progress_ui as ui
+import ui
 
 ui.inject_style()
-ui.page_header("Progress &amp; Goals", "Set your weekly target and follow each lift")
+ui.page_header(
+    "Progress & Goals",
+    "Choose how many workouts you want per week, then follow your heaviest lift for each exercise.",
+)
 
 try:
     data = load_data()

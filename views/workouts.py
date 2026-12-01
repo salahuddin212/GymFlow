@@ -1,38 +1,19 @@
-"""Workout Logger — Student 2 (feature/workouts).
+"""Workout Logger: record the sets you actually did as one saved workout.
 
-Record the sets actually completed for one routine on one date, and save them
-as a single immutable snapshot. Reads and writes saved data only through
-storage.load_data and storage.update_data.
+Each save stores a snapshot: the routine name and the completed sets are
+copied into the workout, so later routine edits never change old sessions.
 """
 
 from __future__ import annotations
 
-import uuid
 from datetime import date
 
 import streamlit as st
 
-from storage import StorageError, load_data, update_data
+import ui
+from storage import StorageError, clean_name, load_data, name_key, new_id, update_data
 
-
-# --------------------------------------------------------------------------
-# Local helpers for the naming and date rules on page 05 of the handbook.
-# Defined here rather than imported, because the shared storage contract
-# guarantees only load_data, update_data, save_data and StorageError. The
-# RULES are shared; the implementation is three lines, so this view stays
-# independent of how storage happens to spell them internally.
-# --------------------------------------------------------------------------
-
-def normalize_name(name: object) -> str:
-    """Trim and collapse whitespace, keeping the display spelling."""
-    return " ".join(str(name).split())
-
-
-def name_key(name: object) -> str:
-    """Comparison key for an exercise or routine name."""
-    return normalize_name(name).casefold()
-
-# Session-state keys. Namespaced so they cannot collide with another view.
+# Session-state keys.
 ROUTINE_KEY = "logger_routine_id"
 DRAFT_KEY = "logger_draft_id"
 FLASH_KEY = "logger_flash"
@@ -42,13 +23,11 @@ class StaleRoutineError(Exception):
     """The routine changed on disk while the draft was being filled in."""
 
 
-# --------------------------------------------------------------------------
-# draft lifecycle
-# --------------------------------------------------------------------------
+# --- draft lifecycle ---
 
 def _new_draft() -> str:
     """Mint one workout ID for the draft now on screen."""
-    st.session_state[DRAFT_KEY] = str(uuid.uuid4())
+    st.session_state[DRAFT_KEY] = new_id()
     return st.session_state[DRAFT_KEY]
 
 
@@ -65,9 +44,7 @@ def _reset_draft_if_routine_changed(routine_id: str) -> None:
         _new_draft()
 
 
-# --------------------------------------------------------------------------
-# plan -> rows
-# --------------------------------------------------------------------------
+# --- plan -> rows ---
 
 def _plan_signature(routine: dict) -> tuple:
     """Identity of a plan: which exercises, how many sets, what target reps."""
@@ -81,7 +58,7 @@ def _plan_rows(routine: dict) -> list[dict]:
     """One row per planned set, in plan order."""
     rows = []
     for exercise in routine["exercises"]:
-        display = normalize_name(exercise["name"])
+        display = clean_name(exercise["name"])
         for set_number in range(1, exercise["sets"] + 1):
             rows.append(
                 {
@@ -127,14 +104,12 @@ def _build_snapshot(
         "id": workout_id,
         "date": workout_date.isoformat(),
         "routine_id": routine["id"],
-        "routine_name": normalize_name(routine["name"]),
+        "routine_name": clean_name(routine["name"]),
         "exercises": exercises,
     }
 
 
-# --------------------------------------------------------------------------
-# the write
-# --------------------------------------------------------------------------
+# --- the write ---
 
 def _save(
     workout_id: str,
@@ -171,12 +146,14 @@ def _save(
     return not already_saved
 
 
-# --------------------------------------------------------------------------
-# page
-# --------------------------------------------------------------------------
+# --- page ---
 
 def render() -> None:
-    st.title("Workout Logger")
+    ui.page_header(
+        "Workout Logger",
+        "Record what you actually did. Pick a routine, enter the reps and weight "
+        "for each set, tick Done on the sets you completed, then save.",
+    )
 
     if flash := st.session_state.pop(FLASH_KEY, None):
         st.success(flash)
@@ -195,7 +172,7 @@ def render() -> None:
 
     # The routine selector sits OUTSIDE the form: picking a routine has to
     # rerun the script so the set rows below can be rebuilt from its plan.
-    labels = {routine["id"]: normalize_name(routine["name"]) for routine in routines}
+    labels = {routine["id"]: clean_name(routine["name"]) for routine in routines}
     selected_id = st.selectbox(
         "Routine",
         options=list(labels),

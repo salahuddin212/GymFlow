@@ -1,10 +1,4 @@
-"""Workout History — Student 2 (feature/workouts).
-
-Browse saved workout snapshots, inspect one session's sets and volume, filter
-the list by date and delete an incorrect session. Reads saved data through
-storage.load_data and writes only through storage.update_data. Session volume
-comes from the shared analytics module.
-"""
+"""Workout History: browse saved sessions, filter by date, inspect and delete."""
 
 from __future__ import annotations
 
@@ -12,26 +6,9 @@ from datetime import date
 
 import streamlit as st
 
-from analytics import session_volume
+import ui
+from analytics import format_number, newest_first, session_volume, workout_date
 from storage import StorageError, load_data, update_data
-
-
-# --------------------------------------------------------------------------
-# Local helpers for the naming and date rules on page 05 of the handbook.
-# Defined here rather than imported, because the shared storage contract
-# guarantees only load_data, update_data, save_data and StorageError. The
-# RULES are shared; the implementation is three lines, so this view stays
-# independent of how storage happens to spell them internally.
-# --------------------------------------------------------------------------
-
-def normalize_name(name: object) -> str:
-    """Trim and collapse whitespace, keeping the display spelling."""
-    return " ".join(str(name).split())
-
-
-def parse_iso_date(value: str) -> date:
-    """Read a YYYY-MM-DD string from saved data."""
-    return date.fromisoformat(value)
 
 FROM_KEY = "history_from"
 TO_KEY = "history_to"
@@ -40,82 +17,44 @@ CONFIRM_KEY = "history_confirm_delete"
 FLASH_KEY = "history_flash"
 
 
-# --------------------------------------------------------------------------
-# ordering and filtering
-# --------------------------------------------------------------------------
-
-def _ordered(workouts: list[dict]) -> list[dict]:
-    """Newest date first; within a date, most recently saved first.
-
-    The index in the saved list is the insertion order, so pairing it with the
-    date breaks ties without needing a timestamp in the contract.
-    """
-    indexed = list(enumerate(workouts))
-    indexed.sort(key=lambda pair: (parse_iso_date(pair[1]["date"]), pair[0]), reverse=True)
-    return [workout for _, workout in indexed]
-
-
 def _in_range(workout: dict, start: date | None, end: date | None) -> bool:
-    """Both bounds inclusive. A blank bound is open."""
-    workout_date = parse_iso_date(workout["date"])
-    if start is not None and workout_date < start:
-        return False
-    if end is not None and workout_date > end:
-        return False
-    return True
-
-
-def _format_volume(volume: float) -> str:
-    return f"{volume:,.0f}" if float(volume).is_integer() else f"{volume:,.1f}"
+    """Both ends are included. A blank end means no limit."""
+    day = workout_date(workout)
+    return (start is None or day >= start) and (end is None or day <= end)
 
 
 def _session_label(workout: dict) -> str:
-    shown = parse_iso_date(workout["date"])
-    # Built by hand rather than with %-d / %#d, which are platform specific.
-    return f"{shown:%b} {shown.day}, {shown.year} · {normalize_name(workout['routine_name'])}"
+    day = workout_date(workout)
+    return f"{ui.short_date(day)}, {day.year} · {workout['routine_name']}"
 
 
 def _set_rows(workout: dict) -> list[dict]:
-    """Flatten the snapshot into display rows, one per completed set."""
-    rows = []
-    for exercise in workout["exercises"]:
-        for completed_set in exercise["sets"]:
-            weight = completed_set["weight_kg"]
-            rows.append(
-                {
-                    "Exercise": normalize_name(exercise["name"]),
-                    "Reps": str(completed_set["reps"]),
-                    "Weight (kg)": f"{weight:g}",
-                }
-            )
-    return rows
+    """One table row per completed set."""
+    return [
+        {
+            "Exercise": exercise["name"],
+            "Reps": str(done["reps"]),
+            "Weight (kg)": f"{done['weight_kg']:g}",
+        }
+        for exercise in workout["exercises"]
+        for done in exercise["sets"]
+    ]
 
-
-# --------------------------------------------------------------------------
-# deletion
-# --------------------------------------------------------------------------
 
 def _clear_filter() -> None:
-    """Blank both bounds.
-
-    Runs as an on_click callback, which Streamlit executes before the widgets
-    are instantiated on the next run. Assigning these keys inline would raise
-    StreamlitWidgetAlreadyInstantiatedError, because the date inputs above
-    already own them by the time the button is reached.
-    """
+    # Runs as a button callback, i.e. before the date inputs are drawn.
+    # Setting their keys later in the script would raise an error.
     st.session_state[FROM_KEY] = None
     st.session_state[TO_KEY] = None
 
 
 def _delete(workout_id: str) -> bool:
-    """Remove one session by ID. Returns False if it was already gone."""
+    """Remove one session. Returns False if it was already gone."""
     found = False
 
     def change(data: dict) -> None:
         nonlocal found
-        remaining = [
-            workout for workout in data["workouts"] if workout["id"] != workout_id
-        ]
+        remaining = [w for w in data["workouts"] if w["id"] != workout_id]
         found = len(remaining) != len(data["workouts"])
         data["workouts"] = remaining
 
@@ -123,92 +62,79 @@ def _delete(workout_id: str) -> bool:
     return found
 
 
-# --------------------------------------------------------------------------
-# page
-# --------------------------------------------------------------------------
+ui.page_header(
+    "Workout History",
+    "Every workout you have saved. Filter by date, open one to see its sets, "
+    "or delete a mistake.",
+)
 
-def render() -> None:
-    st.title("Workout History")
+if flash := st.session_state.pop(FLASH_KEY, None):
+    st.success(flash)
 
-    if flash := st.session_state.pop(FLASH_KEY, None):
-        st.success(flash)
+try:
+    workouts = load_data()["workouts"]
+except StorageError as error:
+    st.error(f"Saved data could not be read: {error}")
+    st.caption("The file was left unchanged. Fix or remove it, then reload.")
+    st.stop()
 
+if not workouts:
+    st.info("No workouts saved yet. Record one on the **Workout Logger** page.")
+    st.stop()
+
+# The filter only changes what this page lists. The Dashboard and
+# Progress & Goals always use every saved workout.
+from_col, to_col, clear_col = st.columns(3, vertical_alignment="bottom")
+start = from_col.date_input("From", value=None, format="YYYY-MM-DD", key=FROM_KEY)
+end = to_col.date_input("To", value=None, format="YYYY-MM-DD", key=TO_KEY)
+clear_col.button("Clear filter", on_click=_clear_filter)
+
+if start and end and start > end:
+    st.error("**From** must be on or before **To**.")
+    st.stop()
+
+matches = newest_first([w for w in workouts if _in_range(w, start, end)])
+if not matches:
+    st.warning("No workouts match this date range.")
+    st.caption(f"{len(workouts)} saved in total. Use **Clear filter** to see them all.")
+    st.stop()
+
+labels = {w["id"]: _session_label(w) for w in matches}
+st.subheader(f"Session · {len(matches)} match{'es' if len(matches) != 1 else ''}")
+selected_id = st.selectbox(
+    "Session",
+    options=list(labels),
+    format_func=labels.get,
+    key=SELECTED_KEY,
+    label_visibility="collapsed",
+)
+workout = next(w for w in matches if w["id"] == selected_id)
+
+routine_col, volume_col = st.columns([2, 1])
+routine_col.metric("Routine", workout["routine_name"])
+volume_col.metric("Volume", f"{format_number(session_volume(workout))} kg·reps")
+st.dataframe(_set_rows(workout), hide_index=True)
+
+if st.session_state.get(CONFIRM_KEY) != selected_id:
+    if st.button("Delete session"):
+        st.session_state[CONFIRM_KEY] = selected_id
+        st.rerun()
+    st.stop()
+
+st.warning(f"Delete **{labels[selected_id]}** permanently? This cannot be undone.")
+yes_col, no_col, _ = st.columns([1, 1, 4])
+if yes_col.button("Confirm delete", type="primary"):
+    st.session_state.pop(CONFIRM_KEY, None)
     try:
-        data = load_data()
+        removed = _delete(selected_id)
     except StorageError as error:
-        st.error(f"Saved data could not be read: {error}")
-        st.caption("The previous file is preserved. Fix or remove it, then reload.")
-        return
-
-    # The full log, untouched. Filtering below changes only what this page
-    # shows: Dashboard and Progress & Goals always read every workout.
-    workouts = data["workouts"]
-    if not workouts:
-        st.info("No workouts saved yet. Record one on the **Workout Logger** page.")
-        return
-
-    # ---- filter ----------------------------------------------------------
-    columns = st.columns([1, 1, 1])
-    start = columns[0].date_input("From", value=None, format="YYYY-MM-DD", key=FROM_KEY)
-    end = columns[1].date_input("To", value=None, format="YYYY-MM-DD", key=TO_KEY)
-    columns[2].markdown("<div style='height:1.75rem'></div>", unsafe_allow_html=True)
-    columns[2].button("Clear filter", on_click=_clear_filter)
-
-    if start is not None and end is not None and start > end:
-        st.error("**From** must be on or before **To**. Adjust the dates to see results.")
-        return
-
-    matches = _ordered([w for w in workouts if _in_range(w, start, end)])
-
-    if not matches:
-        st.warning("No workouts match this date range.")
-        st.caption(f"{len(workouts)} saved in total. Use **Clear filter** to see them all.")
-        return
-
-    # ---- select ----------------------------------------------------------
-    labels = {workout["id"]: _session_label(workout) for workout in matches}
-    st.subheader(f"Session · {len(matches)} match{'es' if len(matches) != 1 else ''}")
-    selected_id = st.selectbox(
-        "Session",
-        options=list(labels),
-        format_func=lambda workout_id: labels[workout_id],
-        key=SELECTED_KEY,
-        label_visibility="collapsed",
+        st.error(f"The session was not deleted: {error}")
+        st.stop()
+    st.session_state.pop(SELECTED_KEY, None)
+    st.session_state[FLASH_KEY] = (
+        "Session deleted." if removed else "That session was already deleted."
     )
-
-    workout = next(item for item in matches if item["id"] == selected_id)
-
-    # ---- inspect ---------------------------------------------------------
-    headline = st.columns([2, 1])
-    headline[0].metric("Routine", normalize_name(workout["routine_name"]))
-    headline[1].metric("Volume", f"{_format_volume(session_volume(workout))} kg·reps")
-
-    st.dataframe(_set_rows(workout), hide_index=True)
-
-    # ---- delete ----------------------------------------------------------
-    if st.session_state.get(CONFIRM_KEY) != selected_id:
-        if st.button("Delete session", type="secondary"):
-            st.session_state[CONFIRM_KEY] = selected_id
-            st.rerun()
-        return
-
-    st.warning(f"Delete **{labels[selected_id]}** permanently? This cannot be undone.")
-    confirm = st.columns([1, 1, 4])
-    if confirm[0].button("Confirm delete", type="primary"):
-        st.session_state.pop(CONFIRM_KEY, None)
-        try:
-            removed = _delete(selected_id)
-        except StorageError as error:
-            st.error(f"The session was not deleted: {error}")
-            return
-        st.session_state.pop(SELECTED_KEY, None)
-        st.session_state[FLASH_KEY] = (
-            "Session deleted." if removed else "That session was already deleted."
-        )
-        st.rerun()
-    if confirm[1].button("Cancel"):
-        st.session_state.pop(CONFIRM_KEY, None)
-        st.rerun()
-
-
-render()
+    st.rerun()
+if no_col.button("Cancel"):
+    st.session_state.pop(CONFIRM_KEY, None)
+    st.rerun()

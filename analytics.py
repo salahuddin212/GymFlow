@@ -7,13 +7,7 @@ disk, so each function can be tested on its own with the JSON fixture.
 
 from datetime import date, timedelta
 
-
-def normalize_name(name: str) -> str:
-    """Trim, collapse inner whitespace and casefold, so names compare equal.
-
-    "  bench   Press " and "Bench Press" both become "bench press".
-    """
-    return " ".join(name.split()).casefold()
+from storage import name_key
 
 
 def workout_date(workout: dict) -> date:
@@ -78,7 +72,7 @@ def personal_records(workouts: list) -> dict:
     for workout in workouts:
         day = workout_date(workout)
         for exercise in workout["exercises"]:
-            key = normalize_name(exercise["name"])
+            key = name_key(exercise["name"])
             for completed in exercise["sets"]:
                 weight = completed["weight_kg"]
                 if weight <= 0:
@@ -104,12 +98,12 @@ def strength_by_day(workouts: list, name: str) -> list[tuple[date, float]]:
 
     Zero loads are left out, so a bodyweight-only exercise returns [].
     """
-    key = normalize_name(name)
+    key = name_key(name)
     daily_max = {}
     for workout in workouts:
         day = workout_date(workout)
         for exercise in workout["exercises"]:
-            if normalize_name(exercise["name"]) != key:
+            if name_key(exercise["name"]) != key:
                 continue
             for completed in exercise["sets"]:
                 weight = completed["weight_kg"]
@@ -123,7 +117,7 @@ def exercise_names(workouts: list) -> dict:
     names = {}
     for workout in workouts:
         for exercise in workout["exercises"]:
-            names.setdefault(normalize_name(exercise["name"]), exercise["name"])
+            names.setdefault(name_key(exercise["name"]), exercise["name"])
     return dict(sorted(names.items()))
 
 

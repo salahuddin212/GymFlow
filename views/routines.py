@@ -1,7 +1,6 @@
-"""Workout Planner page (Student 1).
+"""Workout Planner: create, edit and delete routines.
 
-Create, edit and delete routines. Each routine has a name and a list of
-exercises with planned sets and target reps.
+A routine is a name plus a list of exercises with planned sets and target reps.
 
 How the page keeps its state:
 - `planner_selected` holds the routine being edited (its ID, or NEW).
@@ -18,6 +17,7 @@ import uuid
 
 import streamlit as st
 
+import ui
 from storage import StorageError, clean_name, load_data, name_key, new_id, update_data
 
 NEW = "__new__"          # selection value meaning "a routine not saved yet"
@@ -27,9 +27,7 @@ FLASH = "planner_flash"    # (kind, message) shown once after a callback
 CONFIRM = "planner_confirm_delete"
 
 
-# ---------------------------------------------------------------------------
-# Draft helpers: the unsaved copy of a routine, kept in session state
-# ---------------------------------------------------------------------------
+# --- Draft helpers: the unsaved copy of a routine, kept in session state ---
 
 def _key(sel: str, *parts: str) -> str:
     return ":".join(("planner", sel, *parts))
@@ -66,9 +64,7 @@ def _load_draft(sel: str, routines: dict[str, dict]) -> None:
     st.session_state[LOADED] = sel
 
 
-# ---------------------------------------------------------------------------
-# Callbacks (run before the next redraw)
-# ---------------------------------------------------------------------------
+# --- Callbacks (run before the next redraw) ---
 
 def _start_new_routine() -> None:
     st.session_state[SELECTED] = NEW
@@ -182,11 +178,13 @@ def _delete(sel: str, name: str) -> None:
     st.session_state[FLASH] = ("success", f"Deleted {name}. Saved workouts are unchanged.")
 
 
-# ---------------------------------------------------------------------------
-# Page
-# ---------------------------------------------------------------------------
+# --- Page ---
 
-st.title("Workout Planner")
+ui.page_header(
+    "Workout Planner",
+    "Build your routines: a named list of exercises with planned sets and reps. "
+    "You pick one of them in the Workout Logger when you train.",
+)
 
 try:
     data = load_data()
